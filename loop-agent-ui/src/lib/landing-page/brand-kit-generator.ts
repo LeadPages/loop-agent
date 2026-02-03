@@ -44,7 +44,7 @@ export async function generateBrandKit(
   }
 
   // Use SDK client with optional images (same auth as main agent)
-  const responseText = await sdkPrompt(userPrompt, { systemPrompt }, images);
+  const responseText = await sdkPrompt(userPrompt, { systemPrompt, agentName: "brand-kit" }, images);
   const rawBrandKit = extractJsonFromText(responseText);
 
   if (!rawBrandKit) {

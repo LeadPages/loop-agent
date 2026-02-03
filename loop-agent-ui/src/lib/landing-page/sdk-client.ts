@@ -11,6 +11,133 @@ export interface PromptOptions {
   systemPrompt: string;
   model?: string;
   maxTokens?: number;
+  /** Agent name for usage tracking */
+  agentName?: string;
+}
+
+/**
+ * Token usage tracking for cost estimation
+ */
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  model: string;
+  costUsd: number;
+}
+
+/**
+ * Response with usage tracking
+ */
+export interface PromptResponse {
+  text: string;
+  usage: TokenUsage;
+}
+
+/**
+ * Pricing per million tokens (as of 2024)
+ */
+const MODEL_PRICING: Record<string, { input: number; output: number }> = {
+  "claude-sonnet-4-5-20250929": { input: 3.0, output: 15.0 },
+  "claude-sonnet-4-20250514": { input: 3.0, output: 15.0 },
+  "claude-3-5-sonnet-20241022": { input: 3.0, output: 15.0 },
+  "claude-3-5-haiku-20241022": { input: 0.8, output: 4.0 },
+  "claude-3-opus-20240229": { input: 15.0, output: 75.0 },
+};
+
+/**
+ * Calculate cost from token usage
+ */
+function calculateCost(inputTokens: number, outputTokens: number, model: string): number {
+  const pricing = MODEL_PRICING[model] || MODEL_PRICING["claude-sonnet-4-5-20250929"];
+  const inputCost = (inputTokens / 1_000_000) * pricing.input;
+  const outputCost = (outputTokens / 1_000_000) * pricing.output;
+  return inputCost + outputCost;
+}
+
+/**
+ * Global usage tracker for a generation session
+ */
+export interface UsageTracker {
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCostUsd: number;
+  calls: Array<{
+    agent: string;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number;
+    model: string;
+  }>;
+}
+
+let currentUsageTracker: UsageTracker | null = null;
+
+/**
+ * Start tracking usage for a new generation
+ */
+export function startUsageTracking(): UsageTracker {
+  currentUsageTracker = {
+    totalInputTokens: 0,
+    totalOutputTokens: 0,
+    totalCostUsd: 0,
+    calls: [],
+  };
+  return currentUsageTracker;
+}
+
+/**
+ * Get current usage tracker
+ */
+export function getUsageTracker(): UsageTracker | null {
+  return currentUsageTracker;
+}
+
+/**
+ * Log usage for an agent call
+ */
+function logUsage(agent: string, usage: TokenUsage): void {
+  console.log(
+    `[${agent}] Tokens: ${usage.inputTokens.toLocaleString()} in / ${usage.outputTokens.toLocaleString()} out | Cost: $${usage.costUsd.toFixed(4)}`
+  );
+
+  if (currentUsageTracker) {
+    currentUsageTracker.totalInputTokens += usage.inputTokens;
+    currentUsageTracker.totalOutputTokens += usage.outputTokens;
+    currentUsageTracker.totalCostUsd += usage.costUsd;
+    currentUsageTracker.calls.push({
+      agent,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      costUsd: usage.costUsd,
+      model: usage.model,
+    });
+  }
+}
+
+/**
+ * Log final usage summary
+ */
+export function logUsageSummary(): void {
+  if (!currentUsageTracker) {
+    console.log("[usage] No usage tracked");
+    return;
+  }
+
+  console.log("\n" + "=".repeat(60));
+  console.log("TOKEN USAGE SUMMARY");
+  console.log("=".repeat(60));
+
+  for (const call of currentUsageTracker.calls) {
+    console.log(
+      `  ${call.agent.padEnd(20)} ${call.inputTokens.toLocaleString().padStart(8)} in  ${call.outputTokens.toLocaleString().padStart(8)} out  $${call.costUsd.toFixed(4)}`
+    );
+  }
+
+  console.log("-".repeat(60));
+  console.log(
+    `  ${"TOTAL".padEnd(20)} ${currentUsageTracker.totalInputTokens.toLocaleString().padStart(8)} in  ${currentUsageTracker.totalOutputTokens.toLocaleString().padStart(8)} out  $${currentUsageTracker.totalCostUsd.toFixed(4)}`
+  );
+  console.log("=".repeat(60) + "\n");
 }
 
 export interface ImageInput {
@@ -119,15 +246,30 @@ async function* createMultimodalPrompt(
  * Make a simple prompt/response call using the Claude Agent SDK.
  * This uses the same auth as the main agent (no ANTHROPIC_API_KEY needed).
  * Supports optional images for multimodal prompts.
+ * Returns response text and token usage for cost tracking.
  */
 export async function sdkPrompt(
   userPrompt: string,
   options: PromptOptions,
   images?: ImageInput[]
 ): Promise<string> {
+  const response = await sdkPromptWithUsage(userPrompt, options, images);
+  return response.text;
+}
+
+/**
+ * Make a prompt call and return both response and usage stats.
+ */
+export async function sdkPromptWithUsage(
+  userPrompt: string,
+  options: PromptOptions,
+  images?: ImageInput[]
+): Promise<PromptResponse> {
   const { systemPrompt, model = "claude-sonnet-4-5-20250929" } = options;
 
   let responseText = "";
+  let inputTokens = 0;
+  let outputTokens = 0;
 
   // Determine if we need multimodal prompt
   const hasImages = images && images.length > 0;
@@ -168,12 +310,25 @@ export async function sdkPrompt(
           responseText += block.text;
         }
       }
-    } else if (message.type === "result" && message.subtype !== "success") {
-      // Handle error subtypes: error_during_execution, error_max_turns, etc.
-      const errorMsg = "errors" in message && Array.isArray(message.errors)
-        ? message.errors.join(", ")
-        : `Error: ${message.subtype}`;
-      throw new Error(`SDK error: ${errorMsg}`);
+      // Try to extract usage from assistant message
+      const msg = message.message as unknown as Record<string, unknown>;
+      if (msg.usage && typeof msg.usage === "object") {
+        const usage = msg.usage as Record<string, number>;
+        inputTokens += usage.input_tokens || 0;
+        outputTokens += usage.output_tokens || 0;
+      }
+    } else if (message.type === "result") {
+      if (message.subtype !== "success") {
+        // Handle error subtypes: error_during_execution, error_max_turns, etc.
+        const errorMsg = "errors" in message && Array.isArray(message.errors)
+          ? message.errors.join(", ")
+          : `Error: ${message.subtype}`;
+        throw new Error(`SDK error: ${errorMsg}`);
+      }
+      // Extract usage from result if available
+      const resultMsg = message as unknown as Record<string, unknown>;
+      if (resultMsg.input_tokens) inputTokens = resultMsg.input_tokens as number;
+      if (resultMsg.output_tokens) outputTokens = resultMsg.output_tokens as number;
     }
   }
 
@@ -181,7 +336,33 @@ export async function sdkPrompt(
     throw new Error("No response received from SDK");
   }
 
-  return responseText;
+  // Always estimate tokens from text length since SDK doesn't provide accurate counts
+  // ~4 chars per token is a reasonable approximation for English text
+  const estimatedInputTokens = Math.ceil((systemPrompt.length + userPrompt.length) / 4);
+  const estimatedOutputTokens = Math.ceil(responseText.length / 4);
+
+  // Use estimated values (SDK doesn't reliably provide token counts)
+  inputTokens = estimatedInputTokens;
+  outputTokens = estimatedOutputTokens;
+
+  const costUsd = calculateCost(inputTokens, outputTokens, model);
+
+  const usage: TokenUsage = {
+    inputTokens,
+    outputTokens,
+    model,
+    costUsd,
+  };
+
+  // Log usage if agent name provided
+  if (options.agentName) {
+    logUsage(options.agentName, usage);
+  }
+
+  return {
+    text: responseText,
+    usage,
+  };
 }
 
 /**

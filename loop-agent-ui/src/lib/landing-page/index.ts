@@ -44,6 +44,16 @@ export {
   type OrchestratorV2Progress,
 } from "./orchestrator-v2";
 
+// Orchestrator V3 exports (CraftJSON-native generation)
+export {
+  LandingPageOrchestratorV3,
+  generateLandingPageV3,
+  type OrchestratorV3Options,
+  type OrchestratorV3Progress,
+  type GenerationStateV3,
+  type GenerationResultV3,
+} from "./orchestrator-v3";
+
 // Brand kit generator exports
 export { generateBrandKit } from "./brand-kit-generator";
 
@@ -70,6 +80,48 @@ export {
 
 // SDK client exports
 export type { ImageInput, ContentBlock, TextContent, ImageContent } from "./sdk-client";
+
+// CraftJSON schema exports
+export type {
+  CraftJSON,
+  SerializedNode,
+  ComponentType,
+  PageProps,
+  ContainerProps,
+  TextProps,
+  ButtonProps,
+  ImageProps,
+  RGBA,
+  TRBLNumberCoords,
+  SlateDescendant,
+  SlateText,
+  InteractionEvent,
+  VisibilityState,
+  Gradient,
+  GradientStop,
+} from "./schemas-craft";
+
+export {
+  DEFAULT_PAGE_PROPS,
+  DEFAULT_CONTAINER_PROPS,
+  DEFAULT_TEXT_PROPS,
+  DEFAULT_BUTTON_PROPS,
+  DEFAULT_IMAGE_PROPS,
+  DEFAULT_VISIBILITY,
+  rgba,
+  uniformTRBL,
+  vhTRBL,
+  isCanvasType,
+  VALID_COMPONENT_NAMES,
+} from "./schemas-craft";
+
+// CraftJSON renderer exports
+export {
+  renderCraftJsonToHtml,
+  extractFontsFromCraftJson,
+  extractColorsFromCraftJson,
+  type RenderOptions,
+} from "./craft-renderer";
 
 // Agent exports (for advanced usage)
 export {
@@ -115,3 +167,67 @@ export {
   selectHeroLayout,
   type HeroLayout,
 } from "./prompts/hero-layout-patterns";
+
+// V3 Agent exports (CraftJSON-native)
+export {
+  generateCraftLayout,
+  createLayoutAgentPrompt,
+  CRAFT_LAYOUT_AGENT_PROMPT,
+  type LayoutAgentOutput,
+  type NodeMapEntry,
+} from "./agents/craft-layout-agent";
+export {
+  generateCraftContent,
+  createContentAgentPrompt,
+  CRAFT_CONTENT_AGENT_PROMPT,
+  type ContentAgentOutput,
+  type NodeContent,
+  type TextNodeContent,
+  type ButtonNodeContent,
+  type ImageNodeContent,
+} from "./agents/craft-content-agent";
+export {
+  generateCraftDesign,
+  createDesignAgentPrompt,
+  CRAFT_DESIGN_AGENT_PROMPT,
+  hexToRgba,
+  type DesignAgentOutput,
+  type NodeDesign,
+} from "./agents/craft-design-agent";
+export {
+  mergeCraftJson,
+  validateMergedStructure,
+} from "./agents/craft-merge-agent";
+export {
+  validateCraftJson,
+  fixCraftJson,
+  validateAndFixCraftJson,
+  CRAFT_VALIDATION_AGENT_PROMPT,
+  type ValidationError,
+  type ValidationResult,
+} from "./agents/craft-validation-agent";
+
+// CraftJSON prompt spec exports
+export {
+  CRAFT_JSON_SPEC,
+  CRAFT_JSON_OVERVIEW,
+  CRAFT_JSON_TYPES,
+  CRAFT_JSON_PAGE_SPEC,
+  CRAFT_JSON_CONTAINER_SPEC,
+  CRAFT_JSON_TEXT_SPEC,
+  CRAFT_JSON_BUTTON_SPEC,
+  CRAFT_JSON_IMAGE_SPEC,
+  CRAFT_JSON_BUILDING_PAGES,
+  CRAFT_JSON_RESPONSIVE,
+  CRAFT_JSON_VALIDATION,
+  CRAFT_JSON_LAYOUT_SPEC,
+  CRAFT_JSON_CONTENT_SPEC,
+  CRAFT_JSON_DESIGN_SPEC,
+} from "./prompts/craft-json-spec";
+
+// Builder4 integration exports
+export {
+  Builder4Client,
+  getBuilder4Client,
+  savePageToBuilder4,
+} from "../builder4";
